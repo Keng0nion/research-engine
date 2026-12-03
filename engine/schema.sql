@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS documents (
     authors_json   TEXT,
     published_at   TEXT,
     platform       TEXT,
-    doc_type       TEXT CHECK (doc_type IN ('paper','preprint','webpage','pdf','news','dataset','code','other') OR doc_type IS NULL),
+    doc_type       TEXT CHECK (doc_type IN ('paper','preprint','webpage','pdf','news','dataset','code','book','other') OR doc_type IS NULL),
     first_seen_at  TEXT NOT NULL,
     access_status  TEXT NOT NULL DEFAULT 'UNKNOWN',
     fulltext_path  TEXT,

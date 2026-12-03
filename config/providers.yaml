@@ -72,6 +72,14 @@ providers:
     runtime_conf: /Users/luna/.claude/skills/anysearch-skill-2.1.0/runtime.conf
     notes: "既有技能 CLI 桥接；垂直域检索与批量搜索。"
 
+  uei_books:
+    kind: cli
+    enabled: true
+    needs_key: false
+    home_env: UEI_HOME
+    notes: "图书与版本发现桥接：调用本机 Universal Ebook Indexer 的 bridge 命令，返回版本级记录、ISBN 与九类访问状态（PUBLIC_DOMAIN/BORROW_REQUIRED/PURCHASE_REQUIRED 等）。学术供应商对图书主题会返回论文噪声（如 Fusang 命中高能物理论文），图书查询应路由到此供应商。"
+    doc_types: [book, webpage]
+
 # 以下为 Agent 侧 MCP 工具登记（引擎不直连；供研究技能路由与文档登记）
 mcp_side:
   duckduckgo:

@@ -188,6 +188,9 @@ def search_many(store, session_id: str | None, tasks: list[dict], *, workers: in
                     "url": hit.url, "doi": hit.doi, "arxiv_id": hit.arxiv_id, "pmid": hit.pmid,
                     "platform": hit.platform, "published_at": hit.published_at,
                     "snippet": (hit.snippet or "")[:300], "new": created, "cached": bool(res.get("cached")),
+                    # Provider-specific fields (e.g. ISBN and access_class from
+                    # uei_books). Additive: existing consumers are unaffected.
+                    "extra": hit.extra or {},
                 })
     for entry in summary["per_provider"].values():
         lats = entry.pop("latency_ms", [])

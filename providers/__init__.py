@@ -11,6 +11,7 @@ from .openalex import OpenAlexProvider
 from .pubmed import PubMedProvider
 from .searxng import SearxngProvider
 from .semanticscholar import SemanticScholarProvider
+from .uei_books import UeiBooksProvider
 from .unpaywall import UnpaywallProvider
 
 REGISTRY: dict[str, type[Provider]] = {
@@ -25,6 +26,7 @@ REGISTRY: dict[str, type[Provider]] = {
         UnpaywallProvider,
         SearxngProvider,
         AnySearchProvider,
+        UeiBooksProvider,
     )
 }
 

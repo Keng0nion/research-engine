@@ -7,6 +7,8 @@ low-risk variants; the agent adds semantic variants on top.
 
 from __future__ import annotations
 
+import re
+
 DOMAIN_PROVIDERS: dict[str, list[str]] = {
     "bio":      ["pubmed", "europepmc", "openalex", "semanticscholar", "arxiv"],
     "cs":       ["arxiv", "semanticscholar", "openalex", "searxng"],
@@ -17,6 +19,11 @@ DOMAIN_PROVIDERS: dict[str, list[str]] = {
     "zh":       ["searxng", "openalex", "crossref"],
     "se":       ["searxng"],
     "news":     ["searxng"],
+    # Books: edition/ISBN/lending-rights discovery. Kept out of the general
+    # fan-out because the bridge costs seconds, not milliseconds, and because
+    # paper providers answer book queries with unrelated literature (a query
+    # for the novel Fusang returns high-energy physics papers).
+    "books":    ["uei_books", "searxng"],
     "general":  ["searxng", "openalex", "crossref", "semanticscholar", "arxiv"],
 }
 # anysearch is available via explicit --providers anysearch (its CLI output is
@@ -49,11 +56,20 @@ _KEYWORDS = (
     ("news", ("news", "latest", "2026", "breaking", "today", "新闻", "最新", "今日", "刚刚")),
     ("se", ("github", "stackoverflow", "api reference", "sdk", "library", "npm", "pypi",
             "代码", "文档", "框架")),
+    ("books", ("book", "novel", "isbn", "edition", "translator", "paperback", "hardcover",
+               "e-book", "ebook", "audiobook", "图书", "小说", "电子书", "版本", "译本",
+               "作者", "出版社", "全集", "文集")),
 )
+
+# An ISBN in the query is an unambiguous books signal, stronger than any
+# keyword: nobody searches for an ISBN to find a paper about it.
+_ISBN_RE = re.compile(r"\b(?:97[89]\d{10}|\d{9}[\dXx])\b")
 
 
 def detect_domain(query: str) -> str:
     low = query.lower()
+    if _ISBN_RE.search(query.replace("-", "").replace(" ", "")):
+        return "books"
     for domain, words in _KEYWORDS:
         for w in words:
             if w in low:
@@ -85,6 +101,9 @@ def expand_query(query: str, domain: str = "auto") -> list[str]:
                      query + " documentation"]
     if dom == "news":
         variants += [query + " 2026"]
+    if dom == "books":
+        # Aimed at lawful access surfaces, not at file downloads.
+        variants += [query + " ISBN", query + " edition", query + " ebook"]
     seen, out = set(), []
     for v in variants:
         key = v.strip()
