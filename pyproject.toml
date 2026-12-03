@@ -1,7 +1,7 @@
 [project]
 name = "research-engine"
-version = "0.1.0"
-description = "Research Engine v2: multi-platform search, academic discovery, deep reading and evidence intelligence"
+version = "2.2.0"
+description = "Research Engine v2: multi-platform search, academic discovery, book and edition discovery, deep reading and evidence intelligence"
 requires-python = ">=3.11"
 dependencies = [
     "trafilatura>=2.0",

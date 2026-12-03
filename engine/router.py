@@ -65,6 +65,29 @@ _KEYWORDS = (
 # keyword: nobody searches for an ISBN to find a paper about it.
 _ISBN_RE = re.compile(r"\b(?:97[89]\d{10}|\d{9}[\dXx])\b")
 
+# "Author Title" is the single most common way people ask for a book, and it
+# usually contains no book keyword at all ("扶桑 严歌苓", "Fusang Yan Geling").
+# Detecting it structurally keeps us from adding author names to _KEYWORDS,
+# which would misfire on paper queries that mention a researcher.
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+# Domains whose vocabulary is strong enough that a 2-token CJK query naming a
+# topic should not be stolen by the books heuristic.
+_ACADEMIC_DOMAINS = ("bio", "med", "cs", "math", "physics", "chem")
+
+
+def _looks_like_book_request(query: str) -> bool:
+    """True for a short, non-academic CJK query with no search operators."""
+    text = query.strip()
+    if not text or len(text) > 40 or not _CJK_RE.search(text):
+        return False
+    if any(op in text for op in ('"', "site:", "http", "?", "(", ")")):
+        return False
+    tokens = [t for t in re.split(r"[\s,，、;；/]+", text) if t]
+    # Two or three short tokens: the shape of "title author" / "author title".
+    if not 2 <= len(tokens) <= 3:
+        return False
+    return all(len(t) <= 12 for t in tokens)
+
 
 def detect_domain(query: str) -> str:
     low = query.lower()
@@ -74,6 +97,10 @@ def detect_domain(query: str) -> str:
         for w in words:
             if w in low:
                 return domain
+    # Only reached when no keyword matched at all, so no academic term is
+    # present; the shape check alone decides.
+    if _looks_like_book_request(query):
+        return "books"
     return "general"
 
 

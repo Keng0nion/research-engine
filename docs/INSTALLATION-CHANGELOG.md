@@ -50,6 +50,20 @@
 - 基准追加 `benchmarks/trend.jsonl`；
 - 测试新增 `tests/test_optimizations.py`（缓存/熔断/digest/数字抽取/bib/stats 全绿；修复了分句与指标词配对两个真实 bug）。
 
+## v2.2.0 图书能力批（2026 年 12 月 3 日）
+
+首个带 git tag 与 GitHub Release 的版本。核心是把图书检索从「网页链接」升级为「版本 + ISBN + 访问权限」。
+
+- 新增 `providers/uei_books.py`：进程级桥接本地 ebook indexer（`UNIVERSAL_EBOOK_INDEXER_HOME`），返回 `isbn_13` / `publisher` / `language` / `edition` 与九类访问状态；内置递归防护，桥接侧永不回调 `research-engine`；
+- 新增 `books` 领域（`engine/router.py`）：ISBN 正则 + 图书类关键词触发，**刻意不进 `general` 扇出**——实测把书名丢给 arXiv 会返回无关高能物理论文；
+- `engine/schema.sql`：`documents.doc_type` 的 CHECK 约束增加 `'book'`。SQLite 无法 ALTER CHECK，故用重建表迁移（`engine/migrate_doc_type_book.py`，幂等、事务内、失败回滚）；实测 3543 行全部保留，`integrity_check` ok，`foreign_key_check` 零违规，`doc_hits` 零孤儿；
+- `engine/executor.py`：结果中透出供应商自定义 `extra` 字段（向后兼容，仅新增键），使 `access_class` 与 ISBN 可被 Agent 直接读取；
+- 修复 anysearch 长期静默失效：其 `providers` 健康检查只验证 CLI 文件存在，实际执行报 `ModuleNotFoundError: requests`（引擎自身用 httpx）。`uei_books` 的健康检查改为真实探测，不再只看文件。
+
+实测（`researchctl search "The Lost Daughter of Happiness" --providers uei_books`）：11 条命中、0 错误；Amazon 判 `PURCHASE_REQUIRED`，Open Library 判 `BORROW_REQUIRED` 并带出 ISBN `9780571207312`。自动路由实测：`search "扶桑 电子书 严歌苓"` → `domain=books`。
+
+性能：串行 9 源 92 秒超时 → 并行 4 源约 35 秒。
+
 ## 明确未执行（用户决策项）
 
 - 付费服务（Exa/Firecrawl/Parallel CLI/Tavily 等）未启用、未注册；

@@ -1,8 +1,8 @@
 # Research Engine v2
 
-> **TL;DR (English):** A self-hosted, multi-platform research engine for AI agents. One CLI (`researchctl`) fans queries out to a local SearXNG metasearch instance plus nine free academic/web providers, fetches full documents with honest access-status tracking, and stores everything (queries, deduped documents, evidence cards, citation graph, conflicts, reports) in SQLite. Zero paid APIs, zero credentials stored, MIT licensed.
+> **TL;DR (English):** A self-hosted, multi-platform research engine for AI agents. One CLI (`researchctl`) fans queries out to a local SearXNG metasearch instance plus ten free academic/web providers, discovers books and editions with honest access classification, fetches full documents with honest access-status tracking, and stores everything (queries, deduped documents, evidence cards, citation graph, conflicts, reports) in SQLite. Zero paid APIs, zero credentials stored, MIT licensed.
 
-**Research Engine v2** 是一个面向 AI Agent 的统一多平台研究基础设施：不再依赖单一搜索引擎，而是把「多引擎聚合搜索 + 学术数据库 + 全文获取 + 证据与引文情报 + 持久化研究记录」收进一条命令（`researchctl`）和一个 Agent 技能里。
+**Research Engine v2** 是一个面向 AI Agent 的统一多平台研究基础设施：不再依赖单一搜索引擎，而是把「多引擎聚合搜索 + 学术数据库 + 图书与版本发现 + 全文获取 + 证据与引文情报 + 持久化研究记录」收进一条命令（`researchctl`）和一个 Agent 技能里。
 
 建立日期：2026 年 11 月 17 日。许可证：MIT（见 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`）。
 
@@ -29,7 +29,7 @@
 
 多数 Agent 的搜索还停留在「一个搜索引擎 + 几个链接」：学术文献搜不到、全文拿不到、引文真假未核验、来源冲突没人提醒、今天搜过的明天找不回来。本项目把这些能力收敛成一条可审计的流水线：
 
-- 搜索覆盖：本机 SearXNG（brave / bing / google cse / duckduckgo / mojeek 等多引擎）加上 OpenAlex、arXiv、Crossref、PubMed、Europe PMC、Semantic Scholar、AnySearch 等免费学术与网络供应商；
+- 搜索覆盖：本机 SearXNG（brave / bing / google cse / duckduckgo / mojeek 等多引擎）加上 OpenAlex、arXiv、Crossref、PubMed、Europe PMC、Semantic Scholar、AnySearch 等免费学术与网络供应商；图书查询另走 `uei_books`（见下）；
 - 全文获取：arXiv PDF、Europe PMC JATS 全文、开放获取网页（trafilatura）、PDF（pdftotext），访问受限的来源如实标记为「仅摘要 / 受限 / 失败」，绝不假装读过；
 - 证据情报：证据卡（主张、方法、数据集、关键数字、局限、四维评级分开记录）、引文图（前后向引用 + DOI 存在性核验）、冲突检测（数值分歧与极性对立，交人工复核）；
 - 持久化：SQLite 记录每次查询、去重后的文档、获取日志、证据、引文、冲突与研究轮次，会话可随时续查。
@@ -39,7 +39,8 @@
 | 能力 | 说明 |
 |---|---|
 | 联邦检索 | 一条查询并行扇出到多个供应商，有界线程池（默认 6）、按错误类型重试、去重入库 |
-| 领域路由 | 按问题自动选择供应商集（生物、计算机、物理、中文、新闻、工程等），可手动覆盖 `--domain` |
+| 领域路由 | 按问题自动选择供应商集（生物、计算机、物理、中文、新闻、工程、图书等），可手动覆盖 `--domain` |
+| 图书与版本 | `books` 领域自动识别 ISBN / 书名 / 「电子书」类查询，返回版本、ISBN-13、出版社、语言与九类访问权限（v2.2.0 新增） |
 | 查询扩展 | 确定性变体（`site:` 限定、survey 等），Agent 可再补语义变体 |
 | 全文获取 | robots 遵守、单主机限速、20MB 上限、逐跳 SSRF 校验、六态访问分级 |
 | 引文情报 | S2 / OpenAlex 引用图、Crossref 优先 + OpenAlex 回退的 DOI 核验、标题三源比对 |
@@ -59,7 +60,7 @@ Agent 侧（研究会话的「脑」）: research-engine 技能 + MCP 工具 + �
         │
 编排层: router（领域路由） + executor（并行执行、重试、去重、审计日志）
         │
-供应商层: providers/（9 个原生连接器，注册表可扩展）
+供应商层: providers/（10 个原生连接器，注册表可扩展）
         │
 获取层: fetcher/（SSRF 防护、robots、限速、trafilatura/PDF/JATS 提取）
         │
@@ -153,6 +154,7 @@ $CTL report --session <sid>        # 报告骨架落在 research/reports/
 |---|---|
 | `providers` | 供应商可用性 |
 | `search "词" [--domain …] [--providers a,b] [--expand] [--limit N] [--session SID]` | 联邦并行检索 |
+| `search "书名或 ISBN"` | 自动路由到 `books` 领域（见下节） |
 | `expand "词"` | 确定性查询变体 |
 | `fetch <url> \| --doc ID \| --docs 1,2,3` | 全文获取（URL / 单篇 / 批量） |
 | `session new/list/show/update` | 会话管理（`update` 可写 plan、bump 轮次） |
@@ -167,7 +169,36 @@ $CTL report --session <sid>        # 报告骨架落在 research/reports/
 
 全部子命令支持 `--json`。
 
+**v2.2.0 图书能力批**（2026 年 12 月 3 日）：新增 `books` 领域与 `uei_books` 供应商，把图书检索从「网页链接」升级为「版本 + ISBN + 访问权限」。详见下节。
+
 **v2.1 优化批**（2026 年 11 月 17 日第二批）：查询级 TTL 缓存（`cache/search/`，只缓存成功响应）；供应商熔断器（连续失败 3 次熔断 60 秒）+ 每供应商并发信号量（NCBI 1 并发）+ 抖动退避；学术域自动加 SearXNG `science` 分类；获取适配器注册表（arxiv PDF / Europe PMC JATS / PubMed 落地页跳过 / Unpaywall OA 解析）；DoH 缓存持久化（`cache/doh.json`）；基准趋势追踪（`benchmarks/trend.jsonl`）；可选 LLM 摘要钩子（默认关闭，`RE_LLM_*` 环境变量，私网端点需 `RE_LLM_ALLOW_PRIVATE=1`）。anysearch 因 CLI 无 JSON 输出且较慢，已移出默认扇出，可用 `--providers anysearch` 显式启用。
+
+### 图书与版本查询（v2.2.0）
+
+图书查询走独立领域，不混入论文供应商——实测把 "Fusang Yan Geling novel" 丢给 arXiv 会返回高能物理论文（领域路由把书名当普通词元做了全文匹配），因此 `books` 领域刻意与 `general` 扇出集分离。
+
+```bash
+researchctl search "扶桑 严歌苓"                 # 关键词自动命中 books 领域
+researchctl search "9780571207312"               # ISBN 直接命中
+researchctl search "The Lost Daughter of Happiness" --providers uei_books --json
+```
+
+返回的每条结果带版本级字段：`isbn_13`、`publisher`、`language`、`edition`，以及九类访问状态之一：
+
+| 访问状态 | 含义 |
+|---|---|
+| `PUBLIC_DOMAIN` / `OPEN_ACCESS` / `OPEN_LICENSE` | 可合法直接获取 |
+| `BORROW_REQUIRED` | 存在借阅授权（如 Open Library、OverDrive），需账号 |
+| `PURCHASE_REQUIRED` | 仅售（如 Amazon、豆瓣书目页） |
+| `RESTRICTED` / `PRINTDISABLED` | 存在但不可访问 |
+| `METADATA_ONLY` | 只有元数据（如百科条目） |
+| `UNKNOWN` | 无法判定，不猜测 |
+
+判定依据是**平台角色**而非 URL 后缀：`.epub` 结尾不证明任何事，OverDrive 域名才证明存在借阅授权。
+
+`uei_books` 是进程级桥接，调用本地 ebook indexer（`UNIVERSAL_EBOOK_INDEXER_HOME`，默认同级目录），内置递归防护：桥接侧永不回调 `research-engine` 自身。上游缺失时该供应商报 `unavailable` 而非静默返回空。
+
+已知限制：桥接默认并行 4 源，端到端约 35 秒；Open Library 要求查询 ≥ 3 字符（2 字符中文书名会返回 422，桥接侧已做前置保护）；`uei_books` 需要本地装好 ebook indexer，纯引擎用户不装也能正常工作，只是查不到图书版本。
 
 ### 四种研究模式
 
@@ -229,7 +260,7 @@ $CTL report --session <sid>        # 报告骨架落在 research/reports/
 ```
 research-engine/
 ├── engine/            # 核心：storage / executor / fetcher / citations / conflicts / router / report / cli
-├── providers/         # 9 个供应商连接器 + searxng 部署文件（docker run 命令 + compose 留档 + settings 示例）
+├── providers/         # 10 个供应商连接器 + searxng 部署文件（docker run 命令 + compose 留档 + settings 示例）
 ├── config/            # engine.yaml（预算） + providers.yaml（供应商登记）
 ├── benchmarks/        # 12 题基准：脚本 + 原始数据 + 对照结果
 ├── tests/             # 冒烟与逻辑单测
@@ -251,7 +282,7 @@ research-engine/
 
 ## 已知限制
 
-见 `docs/KNOWN-LIMITATIONS.md`：无 JS 渲染抓取（升级到浏览器工具）、CNKI 未默认启用、Unpaywall 待邮箱、S2 共享池限流、冲突检测为规则级、DNS rebinding 理论窗口等。
+见 `docs/KNOWN-LIMITATIONS.md`：无 JS 渲染抓取（升级到浏览器工具）、CNKI 未默认启用、Unpaywall 待邮箱、S2 共享池限流、冲突检测为规则级、DNS rebinding 理论窗口等。v2.2.0 新增：`uei_books` 依赖本地 ebook indexer，未安装时图书版本查询不可用；Open Library 查询需 ≥ 3 字符。
 
 ## 贡献指南
 
